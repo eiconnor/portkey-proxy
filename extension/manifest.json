@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Portkey",
+  "version": "1.0.0",
+  "description": "浏览器代理切换插件：全局代理、智能规则代理、关闭三种模式，支持自定义 HTTP/HTTPS 代理服务器与域名规则。",
+  "permissions": ["proxy", "storage", "tabs", "webRequest", "webRequestAuthProvider"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Portkey",
+    "default_icon": {
+      "16": "icons/icon16-grey.png",
+      "48": "icons/icon48-grey.png",
+      "128": "icons/icon128-grey.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html",
+  "icons": {
+    "16": "icons/icon16-grey.png",
+    "48": "icons/icon48-grey.png",
+    "128": "icons/icon128-grey.png"
+  }
+}

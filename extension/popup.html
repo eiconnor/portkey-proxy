@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Portkey</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img id="brandIcon" src="icons/icon48-grey.png" alt="图标">
+    <div class="brand">
+      <h1>Portkey</h1>
+      <p id="statusText">代理已关闭</p>
+    </div>
+    <button id="openOptions" class="icon-btn" title="设置">&#9881;</button>
+  </header>
+
+  <section>
+    <h2>代理模式</h2>
+    <div class="mode-group">
+      <button class="mode-btn" data-mode="always">全局代理</button>
+      <button class="mode-btn" data-mode="smarty">智能规则</button>
+      <button class="mode-btn" data-mode="close">关闭</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>代理线路</h2>
+    <select id="serverSelect">
+      <option value="-1">— 未选择 —</option>
+    </select>
+    <p id="proxyInfo" class="hint">未配置代理服务器</p>
+  </section>
+
+  <section>
+    <h2>出口节点
+      <button id="testNodes" class="mini-btn" title="通过每个节点实时测速并按快到慢排序">测速</button>
+      <button id="refreshNodes" class="mini-btn" title="刷新节点列表">&#8635;</button>
+    </h2>
+    <select id="nodeSelect" disabled>
+      <option value="">加载中…</option>
+    </select>
+    <p id="nodeInfo" class="hint">正在读取节点列表…</p>
+  </section>
+
+  <section>
+    <h2>当前网站</h2>
+    <p id="currentSite" class="site">—</p>
+    <div class="row">
+      <button id="addRule" class="btn">加入规则</button>
+      <button id="removeRule" class="btn ghost">移出规则</button>
+    </div>
+  </section>
+
+  <footer>
+    <span id="ruleCount">规则 0 条</span>
+    <button id="openPanel" class="mini-btn" title="打开控制台（速度/连接/订阅）">控制台</button>
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="api.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

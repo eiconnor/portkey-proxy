@@ -1,0 +1,403 @@
+﻿// Portkey — MV3 service worker
+// 职责：PAC 代理生成与下发、状态持久化、图标状态同步
+
+// ========== 代理认证（必须最先注册：MV3 服务进程懒启动，晚一分注册就多一分启动竞速）==========
+let authCache = null; // {host, port, username, password}
+let authHandlerStatus = "未注册";
+const authAttempts = new Map();
+
+function refreshAuthCache(state) {
+  const p = (state && state.proxy) || {};
+  authCache = {
+    host: String(p.host || "").toLowerCase(),
+    port: String(p.port || ""),
+    username: String(p.username || ""),
+    password: String(p.password || ""),
+  };
+}
+
+// 仅处理代理认证（isProxy），网站自身的 HTTP 认证不受影响。
+// 快路径同步命中缓存（浏览器等待应答有时限）；凭据错误最多自动尝试 2 次后交回默认弹窗。
+function handleAuthRequired(details, callback) {
+  if (!details.isProxy) {
+    callback({ cancel: false });
+    return;
+  }
+  const ch = details.challenger || {};
+  const chHost = String(ch.host || "").toLowerCase();
+  const chPort = String(ch.port || "");
+  const tries = (authAttempts.get(details.requestId) || 0) + 1;
+  authAttempts.set(details.requestId, tries);
+  if (authAttempts.size > 300) authAttempts.clear();
+
+  const c = authCache;
+  if (c && c.username && chHost === c.host && chPort === c.port && tries <= 2) {
+    callback({ authCredentials: { username: c.username, password: c.password } });
+    return;
+  }
+  getState()
+    .then((state) => {
+      const p = state.proxy;
+      const match =
+        p.host &&
+        chHost === String(p.host).toLowerCase() &&
+        chPort === String(p.port);
+      if (match && p.username && tries <= 2) {
+        callback({
+          authCredentials: { username: p.username, password: p.password || "" },
+        });
+      } else {
+        callback({ cancel: false });
+      }
+    })
+    .catch(() => callback({ cancel: false }));
+}
+
+try {
+  chrome.webRequest.onAuthRequired.addListener(
+    handleAuthRequired,
+    { urls: ["<all_urls>"] },
+    ["asyncBlocking"]
+  );
+  authHandlerStatus = "ok";
+} catch (e) {
+  authHandlerStatus =
+    "注册失败（请重载插件并确认已授予 webRequestAuthProvider 权限）: " +
+    ((e && e.message) || e);
+}
+
+const DEFAULTS = {
+  mode: "close", // always | smarty | close
+  proxy: { scheme: "http", host: "", port: "", username: "", password: "" },
+  servers: [],
+  rules: [],
+  controller: {
+    url: "",
+    secret: "",
+    testUrl: "https://www.google.com/generate_204",
+  },
+};
+
+const ICONS = {
+  always: {
+    16: "icons/icon16-green.png",
+    48: "icons/icon48-green.png",
+    128: "icons/icon128-green.png",
+  },
+  smarty: {
+    16: "icons/icon16-blue.png",
+    48: "icons/icon48-blue.png",
+    128: "icons/icon128-blue.png",
+  },
+  close: {
+    16: "icons/icon16-grey.png",
+    48: "icons/icon48-grey.png",
+    128: "icons/icon128-grey.png",
+  },
+};
+
+// ---------- 状态 ----------
+
+async function getState() {
+  const stored = await chrome.storage.local.get(DEFAULTS);
+  const state = {
+    mode: stored.mode || DEFAULTS.mode,
+    proxy: normalizeProxy(stored.proxy),
+    servers: Array.isArray(stored.servers)
+      ? stored.servers.map((s) => normalizeProxy(s, s.name))
+      : [],
+    rules: Array.isArray(stored.rules) ? stored.rules.map(normalizeDomain).filter(Boolean) : [],
+    controller: normalizeController(stored.controller),
+    authHandlerStatus,
+  };
+  refreshAuthCache(state);
+  return state;
+}
+
+function normalizeController(c) {
+  return {
+    url: String((c && c.url) || "").trim().replace(/\/+$/, ""),
+    secret: String((c && c.secret) || "").trim(),
+    testUrl: String((c && c.testUrl) || "").trim(),
+  };
+}
+
+function normalizeProxy(p, name) {
+  return {
+    name: name || (p && p.name) || "",
+    scheme: p && p.scheme === "https" ? "https" : "http",
+    host: String((p && p.host) || "").trim(),
+    port: String((p && p.port) || "").trim(),
+    username: String((p && p.username) || "").trim(),
+    password: String((p && p.password) || ""),
+  };
+}
+
+function normalizeDomain(input) {
+  if (!input) return "";
+  let d = String(input).trim().toLowerCase();
+  d = d.replace(/^https?:\/\//, "");
+  d = d.split("/")[0];
+  d = d.split(":")[0];
+  d = d.replace(/^\*\.+/, "");
+  d = d.replace(/^\.+/, "");
+  d = d.replace(/\.+$/, "");
+  return d;
+}
+
+function isValidProxy(p) {
+  if (!p || !p.host || !p.port) return false;
+  if (/\s/.test(p.host)) return false;
+  const port = Number(p.port);
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+// ---------- PAC 生成 ----------
+
+function buildPacScript(state) {
+  const proxy = normalizeProxy(state.proxy);
+  const directive =
+    (proxy.scheme === "https" ? "HTTPS " : "PROXY ") + proxy.host + ":" + proxy.port;
+
+  const localExclusions = [
+    'shExpMatch(h, "127.*")',
+    'shExpMatch(h, "10.*")',
+    'shExpMatch(h, "192.168.*")',
+  ];
+  for (let i = 16; i <= 31; i++) {
+    localExclusions.push(`shExpMatch(h, "172.${i}.*")`);
+  }
+
+  const lines = [];
+  lines.push("function FindProxyForURL(url, host) {");
+  lines.push('  var D = "DIRECT";');
+  lines.push(`  var P = ${JSON.stringify(directive)};`);
+  lines.push("  var h = host.toLowerCase();");
+  lines.push('  if (h.charAt(h.length - 1) === ".") { h = h.substring(0, h.length - 1); }');
+  lines.push("  if (isPlainHostName(h)) return D;");
+  for (const cond of localExclusions) {
+    lines.push(`  if (${cond}) return D;`);
+  }
+  // 代理服务器自身不走代理，避免环路
+  lines.push(`  if (h === ${JSON.stringify(proxy.host.toLowerCase())}) return D;`);
+
+  if (state.mode === "smarty") {
+    const rules = state.rules.map(normalizeDomain).filter(Boolean);
+    lines.push(`  var rules = ${JSON.stringify(rules)};`);
+    lines.push("  for (var i = 0; i < rules.length; i++) {");
+    lines.push("    var d = rules[i];");
+    lines.push(
+      "    if (h === d || (h.length > d.length && h.substring(h.length - d.length - 1) === '.' + d)) return P;"
+    );
+    lines.push("  }");
+    lines.push("  return D;");
+  } else {
+    lines.push("  return P;");
+  }
+  lines.push("}");
+  return lines.join("\n");
+}
+
+// ---------- 应用代理设置 ----------
+
+function setChromeProxy(value) {
+  return new Promise((resolve, reject) => {
+    chrome.proxy.settings.set({ value, scope: "regular" }, () => {
+      const err = chrome.runtime.lastError;
+      if (err) reject(new Error(err.message));
+      else resolve();
+    });
+  });
+}
+
+function clearChromeProxy() {
+  return new Promise((resolve, reject) => {
+    chrome.proxy.settings.clear({ scope: "regular" }, () => {
+      const err = chrome.runtime.lastError;
+      if (err) reject(new Error(err.message));
+      else resolve();
+    });
+  });
+}
+
+async function updateIcon(mode) {
+  try {
+    await chrome.action.setIcon({ path: ICONS[mode] || ICONS.close });
+  } catch (e) {
+    // 图标更新失败不影响代理功能
+  }
+}
+
+async function applyProxy(state) {
+  let mode = state.mode;
+  if (mode !== "close" && !isValidProxy(state.proxy)) {
+    mode = "close";
+    await chrome.storage.local.set({ mode: "close" });
+    state = { ...state, mode: "close" };
+  }
+
+  if (mode === "close") {
+    await clearChromeProxy();
+  } else {
+    await setChromeProxy({
+      mode: "pac_script",
+      pacScript: { data: buildPacScript(state) },
+    });
+  }
+  await updateIcon(mode);
+  return state;
+}
+
+// ---------- 业务操作 ----------
+
+async function setMode(mode) {
+  if (!["always", "smarty", "close"].includes(mode)) {
+    throw new Error("无效的代理模式");
+  }
+  const state = await getState();
+  if (mode !== "close" && !isValidProxy(state.proxy)) {
+    throw new Error("请先在设置中配置代理服务器");
+  }
+  await chrome.storage.local.set({ mode });
+  return applyProxy({ ...state, mode });
+}
+
+async function setProxy(proxy) {
+  const p = normalizeProxy(proxy);
+  if (p.host && !isValidProxy(p)) {
+    throw new Error("代理地址或端口无效");
+  }
+  const state = await getState();
+  await chrome.storage.local.set({ proxy: p });
+  return applyProxy({ ...state, proxy: p });
+}
+
+async function addRule(domain) {
+  const d = normalizeDomain(domain);
+  if (!d) throw new Error("域名无效");
+  const state = await getState();
+  if (!state.rules.includes(d)) {
+    state.rules.push(d);
+    await chrome.storage.local.set({ rules: state.rules });
+    if (state.mode === "smarty") await applyProxy(state);
+  }
+  return state;
+}
+
+async function removeRule(domain) {
+  const d = normalizeDomain(domain);
+  const state = await getState();
+  state.rules = state.rules.filter((r) => r !== d);
+  await chrome.storage.local.set({ rules: state.rules });
+  if (state.mode === "smarty") await applyProxy(state);
+  return state;
+}
+
+async function setRules(rules) {
+  const state = await getState();
+  const seen = new Set();
+  state.rules = (Array.isArray(rules) ? rules : [])
+    .map(normalizeDomain)
+    .filter((d) => d && !seen.has(d) && seen.add(d));
+  await chrome.storage.local.set({ rules: state.rules });
+  if (state.mode === "smarty") await applyProxy(state);
+  return state;
+}
+
+async function addServer(server) {
+  const s = normalizeProxy(server);
+  if (!isValidProxy(s)) throw new Error("代理地址或端口无效");
+  const state = await getState();
+  state.servers.push(s);
+  await chrome.storage.local.set({ servers: state.servers });
+  return state;
+}
+
+async function updateServer(index, server) {
+  const s = normalizeProxy(server);
+  if (!isValidProxy(s)) throw new Error("代理地址或端口无效");
+  const state = await getState();
+  if (index < 0 || index >= state.servers.length) throw new Error("线路不存在");
+  const old = state.servers[index];
+  const isActive =
+    state.proxy.host === old.host &&
+    state.proxy.port === old.port &&
+    state.proxy.scheme === old.scheme;
+  state.servers[index] = s;
+  await chrome.storage.local.set({ servers: state.servers });
+  // 若被编辑的正是当前生效线路，同步刷新生效代理
+  if (isActive) {
+    state.proxy = s;
+    await chrome.storage.local.set({ proxy: s });
+    return applyProxy(state);
+  }
+  return state;
+}
+
+async function removeServer(index) {
+  const state = await getState();
+  if (index < 0 || index >= state.servers.length) throw new Error("线路不存在");
+  state.servers.splice(index, 1);
+  await chrome.storage.local.set({ servers: state.servers });
+  return state;
+}
+
+async function activateServer(index) {
+  const state = await getState();
+  if (index < 0 || index >= state.servers.length) throw new Error("线路不存在");
+  const s = state.servers[index];
+  state.proxy = s;
+  await chrome.storage.local.set({ proxy: s });
+  return applyProxy(state);
+}
+
+async function setController(controller) {
+  const c = normalizeController(controller);
+  if (c.url && !/^https?:\/\//i.test(c.url)) {
+    throw new Error("管理接口地址需以 http(s):// 开头");
+  }
+  await chrome.storage.local.set({ controller: c });
+  return getState();
+}
+
+// ---------- 消息路由 ----------
+
+const ACTIONS = {
+  getState: () => getState(),
+  setMode: (msg) => setMode(msg.mode),
+  setProxy: (msg) => setProxy(msg.proxy),
+  addRule: (msg) => addRule(msg.domain),
+  removeRule: (msg) => removeRule(msg.domain),
+  setRules: (msg) => setRules(msg.rules),
+  addServer: (msg) => addServer(msg.server),
+  updateServer: (msg) => updateServer(msg.index, msg.server),
+  removeServer: (msg) => removeServer(msg.index),
+  activateServer: (msg) => activateServer(msg.index),
+  setController: (msg) => setController(msg.controller),
+};
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  const handler = ACTIONS[msg && msg.type];
+  if (!handler) {
+    sendResponse({ error: "未知操作: " + (msg && msg.type) });
+    return false;
+  }
+  handler(msg)
+    .then((state) => sendResponse({ ok: true, state }))
+    .catch((err) => sendResponse({ error: err.message || String(err) }));
+  return true;
+});
+
+// ---------- 生命周期：恢复状态 ----------
+
+async function syncAll() {
+  try {
+    const state = await getState();
+    await applyProxy(state);
+  } catch (e) {
+    // 启动恢复失败不阻塞
+  }
+}
+
+chrome.runtime.onInstalled.addListener(syncAll);
+chrome.runtime.onStartup.addListener(syncAll);

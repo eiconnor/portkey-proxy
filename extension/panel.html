@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Portkey — 控制台</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <img src="icons/icon48-blue.png" alt="图标">
+      <div>
+        <h1>控制台</h1>
+        <p id="connState">正在连接管理接口…</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>实时速度</h2>
+        <div class="speed-row">
+          <div class="speed">
+            <span class="dir down">&#8595; 下载</span>
+            <strong id="speedDown">—</strong>
+          </div>
+          <div class="speed">
+            <span class="dir up">&#8593; 上传</span>
+            <strong id="speedUp">—</strong>
+          </div>
+        </div>
+        <p class="hint" id="trafficTotal">累计 —</p>
+        <canvas id="trafficChart" height="120"></canvas>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>连接列表 <span id="connCount" class="badge">0</span></h2>
+          <button id="closeAll" class="btn ghost small">全部断开</button>
+        </div>
+        <p class="hint" id="connTotal">累计流量 —</p>
+        <div class="table-wrap" id="connTableWrap">
+          <table class="list" id="connTable">
+            <thead>
+              <tr><th>目标</th><th>出口节点</th><th>上传</th><th>下载</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="hint empty" id="connEmpty">暂无活动连接。浏览网页后这里会实时出现。</p>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>订阅管理</h2>
+        <button id="copySubCmd" class="btn ghost small">复制换订阅命令</button>
+      </div>
+      <div id="providerList"></div>
+      <p class="hint empty" id="providerEmpty">暂无订阅源。</p>
+    </section>
+
+    <footer>Portkey · 节点盒管理接口 <span id="apiHost">—</span></footer>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="api.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

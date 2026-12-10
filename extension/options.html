@@ -1,0 +1,114 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Portkey — 设置</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <img src="icons/icon48-blue.png" alt="图标">
+      <div>
+        <h1>Portkey</h1>
+        <p>配置代理服务器与智能代理域名规则</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>代理服务器</h2>
+      <div class="form-grid">
+        <label>
+          <span>名称（可选）</span>
+          <input id="sName" type="text" placeholder="例如：家里的节点">
+        </label>
+        <label>
+          <span>协议</span>
+          <select id="sScheme">
+            <option value="http">HTTP</option>
+            <option value="https">HTTPS</option>
+          </select>
+        </label>
+        <label>
+          <span>主机</span>
+          <input id="sHost" type="text" placeholder="proxy.example.com 或 1.2.3.4">
+        </label>
+        <label>
+          <span>端口</span>
+          <input id="sPort" type="number" min="1" max="65535" placeholder="8080">
+        </label>
+        <label>
+          <span>认证用户名（可选）</span>
+          <input id="sUser" type="text" placeholder="留空表示无需认证">
+        </label>
+        <label>
+          <span>认证密码（可选）</span>
+          <input id="sPass" type="password" placeholder="节点盒安装时输出的凭据">
+        </label>
+      </div>
+      <p class="hint">填写认证后由插件静默提交，浏览器不再弹出代理登录框。凭据见节点盒安装完成时输出的「认证凭据」，或其 config.yaml 中 authentication 一行。</p>
+      <p class="hint" id="authStatus">认证处理器状态：检测中…</p>
+      <div class="row">
+        <button id="saveServer" class="btn">保存为新线路</button>
+        <button id="updateServer" class="btn ghost" disabled>更新选中线路</button>
+        <button id="cancelEdit" class="btn ghost" disabled>取消编辑</button>
+      </div>
+
+      <table class="list" id="serverTable">
+        <thead>
+          <tr><th>名称</th><th>地址</th><th>操作</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p class="hint" id="serverEmpty">暂无线路。填写上方表单并保存，即可在弹出面板中一键切换。</p>
+    </section>
+
+    <section class="card">
+      <h2>节点管理接口（mihomo）</h2>
+      <p class="hint">弹出面板的「出口节点」列表由此接口读取。默认指向常开机上 mihomo 的管理口，密钥为 config.yaml 中的 secret。测速地址建议用你实际访问目标的 generate_204 接口，例如 https://www.youtube.com/generate_204。</p>
+      <div class="form-grid">
+        <label>
+          <span>接口地址</span>
+          <input id="cUrl" type="text" placeholder="http://192.168.1.100:9090">
+        </label>
+        <label>
+          <span>访问密钥</span>
+          <input id="cSecret" type="password" placeholder="config.yaml 里的 secret">
+        </label>
+        <label>
+          <span>出口实测地址（测速后对当前出口真实发包）</span>
+          <input id="cTestUrl" type="text" placeholder="https://www.google.com/generate_204">
+        </label>
+      </div>
+      <div class="row">
+        <button id="saveController" class="btn">保存</button>
+        <button id="testController" class="btn ghost">测试连接</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>智能代理域名规则</h2>
+      <p class="hint">智能规则模式下，命中规则的域名（含子域名）走代理，其余直连。输入 example.com 即可同时匹配 www.example.com。</p>
+      <div class="row">
+        <input id="ruleInput" type="text" class="flex" placeholder="example.com">
+        <button id="addRule" class="btn">添加</button>
+      </div>
+      <textarea id="rulesBulk" rows="8" placeholder="批量编辑：每行一个域名，点「应用」生效"></textarea>
+      <div class="row">
+        <button id="applyRules" class="btn">应用批量修改</button>
+        <button id="clearRules" class="btn ghost">清空规则</button>
+        <button id="exportRules" class="btn ghost">复制导出</button>
+      </div>
+      <ul class="rule-list" id="ruleList"></ul>
+      <p class="hint" id="ruleEmpty">暂无规则。</p>
+    </section>
+
+    <footer>
+      Portkey v1.0.0 · Manifest V3
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="options.js"></script>
+</body>
+</html>

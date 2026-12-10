@@ -1,0 +1,62 @@
+# mihomo 无感代理节点配置模板
+# 由 install.ps1 复制到安装目录使用；Linux 侧由 install.sh 自动生成。
+# 订阅链接等同账号凭证，请勿外传本文件。
+#
+# ⚠ 使用前替换以下占位符：
+#   <你的订阅地址>        —— 机场提供的 Clash / base64 订阅链接
+#   <随机管理密钥>        —— 建议 32 位随机十六进制
+#   <随机用户名>:<随机密码> —— 代理认证凭据，建议用 install.sh 同款随机生成
+
+mixed-port: 7890
+allow-lan: true
+bind-address: "*"
+mode: rule
+log-level: warning
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+
+# 管理 API：监听内网供插件「出口节点」面板访问（需 secret 鉴权，勿暴露公网）
+external-controller: 0.0.0.0:9090
+secret: "<随机管理密钥>"
+
+# 局域网访问鉴权：浏览器插件凭据表单填写这对凭据后静默提交
+authentication:
+  - "<随机用户名>:<随机密码>"
+
+profile:
+  store-selected: true
+
+# 机场订阅：每 6 小时自动更新节点列表（支持多订阅，复制段落并改名 airport2 …）
+proxy-providers:
+  airport:
+    type: http
+    url: "<你的订阅地址>"
+    interval: 21600
+    path: ./providers/airport.yaml
+    health-check:
+      enable: true
+      url: https://www.google.com/generate_204
+      interval: 300
+
+proxy-groups:
+  # 默认出口：自动挑选延迟最低的节点，无需人工干预
+  - name: 自动选择
+    type: url-test
+    use: [airport]
+    url: https://www.google.com/generate_204
+    interval: 300
+    tolerance: 50
+
+  # 想固定某个节点时，在插件控制台切换
+  - name: 手动选择
+    type: select
+    use: [airport]
+
+  - name: 代理
+    type: select
+    proxies: [自动选择, 手动选择]
+
+# 进入本代理的流量全部转发到所选节点（哪些流量进来由浏览器插件决定）
+rules:
+  - MATCH,代理

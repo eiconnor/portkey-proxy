@@ -1,0 +1,23 @@
+# Portkey 节点盒 — Docker 版（薄封装）
+# 使用：复制 ../config/config.yaml 为本目录 config.yaml 并填写占位符，然后
+#   docker compose up -d
+# 镜像为社区构建（mihomo 内核 + 可选 metacubexd 面板），可替换为任意等价 mihomo 镜像，
+# 只需保证其配置目录为 /root/.config/mihomo（官方惯例）。
+
+services:
+  portkey:
+    container_name: portkey
+    image: ghcr.io/daitcl/mihomo:latest
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    ports:
+      - "7890:7890"   # HTTP 代理出口（浏览器插件对接此端口）
+      - "9090:9090"   # mihomo 管理接口（插件「出口节点」面板对接）
+      # - "8080:8080" # 可选：镜像自带的 metacubexd 网页面板
+    volumes:
+      # 三平台统一使用本项目的 config.yaml 模板
+      - ./config.yaml:/root/.config/mihomo/config.yaml:ro
+      - ./providers:/root/.config/mihomo/providers
+    # 如需连接列表显示真实来源 IP（而非容器 NAT 地址），改用 host 网络（仅 Linux）：
+    # network_mode: host
