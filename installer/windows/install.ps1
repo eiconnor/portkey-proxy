@@ -1,9 +1,11 @@
 ﻿# Portkey — mihomo 无感节点安装脚本（Windows）
 # 用法：右键「使用 PowerShell 运行」，或在管理员 PowerShell 中执行：
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -SubscriptionUrl "你的订阅地址"
 # 需要管理员权限（注册计划任务 + 防火墙规则）。
+# 订阅地址与随机认证凭据会自动注入 config.yaml；也可先自定义 config.yaml 再运行（无需本参数）。
 
 param(
+    [string]$SubscriptionUrl = "",
     [string]$InstallDir = "C:\mihomo"
 )
 
@@ -58,9 +60,36 @@ if (Test-Path (Join-Path $ScriptDir "mihomo.exe")) {
     }
 }
 
-# ---- 3. 配置文件 ----
+# ---- 3. 配置文件（订阅注入 + 随机凭据生成）----
 Write-Host "[3/5] 写入 config.yaml"
-Copy-Item (Join-Path $ScriptDir "config.yaml") (Join-Path $InstallDir "config.yaml") -Force
+$cfg = Join-Path $InstallDir "config.yaml"
+Copy-Item (Join-Path $ScriptDir "config.yaml") $cfg -Force
+$utf8 = New-Object System.Text.UTF8Encoding($true)
+$text = [System.IO.File]::ReadAllText($cfg, [System.Text.Encoding]::UTF8)
+
+if ($SubscriptionUrl) {
+    if ($SubscriptionUrl -notmatch '^https?://') {
+        Write-Host "订阅地址需以 http(s):// 开头：$SubscriptionUrl" -ForegroundColor Red
+        exit 1
+    }
+    $text = $text.Replace("<你的订阅地址>", $SubscriptionUrl.Trim())
+}
+if ($text -match "<你的订阅地址>") {
+    Write-Host "config.yaml 中仍有订阅地址占位符。请用 -SubscriptionUrl 传入，或先自行编辑 $cfg。" -ForegroundColor Red
+    exit 1
+}
+
+# 生成两组随机凭据（仅替换占位符；若配置已是自定义值则保持不变）
+$secret = [guid]::NewGuid().ToString("N")
+$authUser = "proxy-" + [guid]::NewGuid().ToString("N").Substring(0, 12)
+$authPass = [guid]::NewGuid().ToString("N")
+$text = $text.Replace("<随机管理密钥>", $secret).Replace("<随机用户名>:<随机密码>", "${authUser}:${authPass}")
+[System.IO.File]::WriteAllText($cfg, $text, $utf8)
+
+# 回读最终生效值（无论生成的还是用户预填的）
+if ($text -match 'secret:\s*"([^"]+)"') { $secret = $Matches[1] }
+if ($text -match '(?m)^\s*-\s*"([^":]+):([^"]+)"') { $authUser = $Matches[1]; $authPass = $Matches[2] }
+Write-Host "  配置: $cfg"
 
 # ---- 4. 开机自启计划任务 ----
 Write-Host "[4/5] 注册开机自启任务（SYSTEM 身份、崩溃自动重启、无运行时长限制）"
@@ -108,4 +137,5 @@ Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
 
 Write-Host ""
 Write-Host "浏览器插件设置页填法：  协议 HTTP | 主机 <上面的内网IP> | 端口 7890"
-Write-Host "代理认证凭据：          见 $InstallDir\config.yaml 中 authentication 一行"
+Write-Host "代理认证凭据：          $authUser / $authPass"
+Write-Host "管理接口密钥：          $secret  （插件「节点管理接口」的访问密钥）"

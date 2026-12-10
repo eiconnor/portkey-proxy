@@ -50,10 +50,10 @@ sudo bash installer/linux/install.sh -u "你的订阅地址"
 **Windows（管理员 PowerShell）**
 
 ```powershell
-# 1. 编辑 config\config.yaml：填入订阅地址，并把 secret / authentication 换成随机值
-# 2. 安装（脚本同目录有 mihomo.exe 则直接使用，否则自动下载）
-.\installer\windows\install.ps1
+.\installer\windows\install.ps1 -SubscriptionUrl "你的订阅地址"
 ```
+
+自动生成随机认证凭据并注入订阅（与 Linux 侧一致）；如需多订阅等高级配置，可先自定义 `config\config.yaml` 再运行（此时无需参数）。脚本同目录有 mihomo.exe 则直接使用，否则自动下载。
 
 **Docker（NAS / 服务器）**
 
