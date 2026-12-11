@@ -47,13 +47,13 @@ sudo bash installer/linux/install.sh -u "你的订阅地址"
 
 安装完成会输出：代理端口、认证凭据、管理接口密钥、内网 IP。多订阅合并用 `-u "订阅1,订阅2"`。
 
-**Windows（管理员 PowerShell）**
+**Windows**
 
-```powershell
-.\installer\windows\install.ps1 -SubscriptionUrl "你的订阅地址"
+```cmd
+installer\windows\install.cmd -SubscriptionUrl "你的订阅地址"
 ```
 
-自动生成随机认证凭据并注入订阅（与 Linux 侧一致）；如需多订阅等高级配置，可先自定义 `config\config.yaml` 再运行（此时无需参数）。脚本同目录有 mihomo.exe 则直接使用，否则自动下载。
+`.cmd` 包装会自动请求管理员权限并绕过 PowerShell 执行策略，也可直接双击运行。偏好裸调脚本时用：`powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\windows\install.ps1 -SubscriptionUrl "..."`。自动生成随机认证凭据并注入订阅（与 Linux 侧一致）；如需多订阅等高级配置，可先自定义 `config\config.yaml` 再运行（此时无需参数）。脚本同目录有 mihomo.exe 则直接使用，否则自动下载。
 
 **Docker（NAS / 服务器）**
 

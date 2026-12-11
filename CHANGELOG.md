@@ -14,7 +14,7 @@
 - 共享 API 层（api.js）统一管理接口访问
 
 ### 节点盒
-- Windows：install / uninstall / set-subscription / enable-remote-control 脚本，计划任务开机自启、崩溃自恢复；install 自动注入订阅并生成随机认证凭据（与 Linux 对齐）
+- Windows：install / uninstall / set-subscription / enable-remote-control 脚本，计划任务开机自启、崩溃自恢复；install 自动注入订阅并生成随机认证凭据（与 Linux 对齐）；每个脚本配 `.cmd` 包装（自动提权 + 绕过执行策略，支持双击）
 - Linux：install / uninstall / set-subscription 脚本，systemd 服务、firewalld/ufw/iptables 自适配
 - Docker：compose 薄封装（NAS / 服务器），与 Win/Linux 共用同一配置模板，可替换任意 mihomo 镜像
 - 订阅自动更新（6 小时），支持 Clash YAML 与 base64 节点列表，多订阅合并

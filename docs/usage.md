@@ -78,17 +78,19 @@ journalctl -u mihomo-proxy -n 50
 bash installer/linux/uninstall.sh
 ```
 
-**Windows**（管理员 PowerShell，脚本位于 `installer\windows`）
+**Windows**（脚本位于 `installer\windows`）
+
+> 推荐用同名 `.cmd` 包装（如 `install.cmd`、`set-subscription.cmd`）：自动请求管理员权限、绕过 PowerShell 执行策略，双击或命令行皆可。直接调 `.ps1` 时若提示「未对文件进行数字签名」，用 `powershell -ExecutionPolicy Bypass -File .\<脚本名>.ps1 ...` 形式运行，或先执行 `Set-ExecutionPolicy -Scope Process Bypass`（仅当前窗口生效）。
 
 ```powershell
 # 更换 / 追加订阅
-.\set-subscription.ps1 -Urls "新订阅地址"
+.\set-subscription.cmd -Urls "新订阅地址"
 
 # 开放管理接口到内网（插件节点面板需要，安装时默认已开）
-.\enable-remote-control.ps1
+.\enable-remote-control.cmd
 
 # 卸载
-.\uninstall.ps1
+.\uninstall.cmd
 ```
 
 ### 2.2 订阅格式

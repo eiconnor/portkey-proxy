@@ -62,8 +62,17 @@ if (Test-Path (Join-Path $ScriptDir "mihomo.exe")) {
 
 # ---- 3. 配置文件（订阅注入 + 随机凭据生成）----
 Write-Host "[3/5] 写入 config.yaml"
+# 配置模板查找顺序：脚本同目录（打包布局）→ 仓库 config\ 目录
+$cfgSrc = Join-Path $ScriptDir "config.yaml"
+if (-not (Test-Path $cfgSrc)) {
+    $cfgSrc = [System.IO.Path]::GetFullPath((Join-Path $ScriptDir "..\..\config\config.yaml"))
+}
+if (-not (Test-Path $cfgSrc)) {
+    Write-Host "未找到 config.yaml（已查找：脚本目录、仓库 config\ 目录）。" -ForegroundColor Red
+    exit 1
+}
 $cfg = Join-Path $InstallDir "config.yaml"
-Copy-Item (Join-Path $ScriptDir "config.yaml") $cfg -Force
+Copy-Item $cfgSrc $cfg -Force
 $utf8 = New-Object System.Text.UTF8Encoding($true)
 $text = [System.IO.File]::ReadAllText($cfg, [System.Text.Encoding]::UTF8)
 
