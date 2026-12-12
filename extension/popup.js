@@ -30,8 +30,8 @@ function fmtDelay(ms) {
   return ms ? ms + "ms" : "超时";
 }
 
-// 面板注入的流量/到期信息假节点
-const INFO_NAME_RE = /剩余|流量|套餐|到期|重置|距离|Expire|Traffic/i;
+// 面板注入的流量/到期信息假节点（非可连节点）
+const INFO_NAME_RE = /剩余|流量|套餐|到期|已用|重置|距离|过滤|Expire|Traffic/i;
 
 function realNames(all) {
   return (all || []).filter((n) => !INFO_NAME_RE.test(n));
