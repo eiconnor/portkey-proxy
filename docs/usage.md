@@ -89,8 +89,9 @@
 }
 ```
 
-`nodes.url` 约定：`GET` 返回 `{auto_option, boxes:[{box_id, current, nodes:[{name, delay, alive}]}]}`；
+`nodes.url` 约定：`GET` 返回 `{auto_option, boxes:[{box_id, current, status, error, nodes:[{name, delay, alive}]}]}`；
 `POST {box_id, node}` 切换（`node:""` = 自动）；`healthcheck_url`（可选）`POST {box_id}` 触发测速并返回同结构新列表。
+`status`：`ok` 正常 / `offline` 该节点盒不可达（`error` 带原因，面板显示离线；多盒并发隔离、单盒短超时，不拖累其他盒）/ `no_pool` 该节点盒未挂节点池。
 访问令牌沿用配置链接的 `Authorization: Bearer <令牌>`。
 
 ---

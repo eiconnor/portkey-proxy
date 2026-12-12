@@ -108,12 +108,14 @@ function memberMode() {
   return !!(state && state.nodeApi && state.nodeApi.url && activeBoxId());
 }
 
-// 把配置源的节点视图合成为 renderNodes 熟悉的上下文
+// 把配置源的节点视图合成为 renderNodes 熟悉的上下文；
+// 返回所选盒子视图——status 非 ok（offline/no_pool）时不做合成，由调用方展示状态
 function syncMemberCtx(payload) {
   const box =
     (payload.boxes || []).find((b) => b.box_id === activeBoxId()) ||
     (payload.boxes || [])[0];
   if (!box) throw new Error("配置源未返回该线路的节点");
+  if (box.status && box.status !== "ok") return box;
   const g = {};
   for (const n of box.nodes || []) g[n.name] = { history: [{ delay: n.delay }], alive: n.alive };
   nodeCtx = {
@@ -125,6 +127,13 @@ function syncMemberCtx(payload) {
   return box;
 }
 
+function memberStatusText(box) {
+  if (box.status === "offline") {
+    return "节点盒离线" + (box.error ? "：" + box.error : "") + "，恢复后请刷新";
+  }
+  return "该节点盒未挂节点池";
+}
+
 async function refreshNodes() {
   const sel = $("nodeSelect");
   const info = $("nodeInfo");
@@ -132,7 +141,14 @@ async function refreshNodes() {
     try {
       const res = await chrome.runtime.sendMessage({ type: "getSourceNodes" });
       if (!res || res.error) throw new Error((res && res.error) || "节点端点不可用");
-      syncMemberCtx(res.state || {});
+      const box = syncMemberCtx(res.state || {});
+      if (box.status && box.status !== "ok") {
+        nodeCtx = null;
+        sel.disabled = true;
+        sel.innerHTML = "";
+        info.textContent = memberStatusText(box);
+        return;
+      }
       renderNodes();
     } catch (e) {
       sel.disabled = true;
@@ -194,7 +210,8 @@ async function testAllNodes() {
         box_id: activeBoxId(),
       });
       if (!res || res.error) throw new Error((res && res.error) || "测速失败");
-      syncMemberCtx(res.state || {});
+      const box = syncMemberCtx(res.state || {});
+      if (box.status && box.status !== "ok") throw new Error(memberStatusText(box));
       for (const n of Object.keys(nodeCtx.g)) {
         const hist = nodeCtx.g[n].history || [];
         liveDelays[n] = hist.length ? hist[hist.length - 1].delay : 0;
