@@ -77,6 +77,8 @@ const DEFAULTS = {
     testUrl: "https://www.google.com/generate_204",
   },
   configLink: { url: "", token: "" },
+  // 配置源的节点面板端点（portkey-config-v1 的可选 nodes 字段；无则面板走管理接口）
+  nodeApi: { url: "", healthcheckUrl: "" },
 };
 
 const ICONS = {
@@ -110,6 +112,7 @@ async function getState() {
     rules: Array.isArray(stored.rules) ? stored.rules.map(normalizeDomain).filter(Boolean) : [],
     controller: normalizeController(stored.controller),
     configLink: normalizeConfigLink(stored.configLink),
+    nodeApi: normalizeNodeApi(stored.nodeApi),
     authHandlerStatus,
   };
   refreshAuthCache(state);
@@ -120,6 +123,13 @@ function normalizeConfigLink(c) {
   return {
     url: String((c && c.url) || "").trim().replace(/\/+$/, ""),
     token: String((c && c.token) || "").trim(),
+  };
+}
+
+function normalizeNodeApi(n) {
+  return {
+    url: String((n && n.url) || "").trim().replace(/\/+$/, ""),
+    healthcheckUrl: String((n && (n.healthcheck_url || n.healthcheckUrl)) || "").trim().replace(/\/+$/, ""),
   };
 }
 
@@ -141,6 +151,8 @@ function normalizeProxy(p, name) {
     password: String((p && p.password) || ""),
     // 来源标记："" = 手动添加，"link" = 配置链接导入（刷新时整批替换）
     source: String((p && p.source) || ""),
+    // 配置源可选标注的线路归属（节点面板按此定位，纯数字）
+    box_id: p && p.box_id !== undefined && p.box_id !== null && p.box_id !== "" ? Number(p.box_id) : 0,
   };
 }
 
@@ -381,6 +393,7 @@ function normalizeRemoteProfile(p) {
       port: String((p && p.port) || "").trim(),
       username: String((p && p.username) || ""),
       password: String((p && p.password) || ""),
+      box_id: p && p.box_id,
       source: "link",
     },
     String((p && p.name) || "").trim()
@@ -441,8 +454,82 @@ async function importConfigLink() {
     imported.find((s) => s.name && s.name === active.name) ||
     imported.find((s) => s.host === active.host && s.port === active.port);
   if (match) proxy = match;
-  await chrome.storage.local.set({ servers, proxy });
-  return applyProxy({ ...state, servers, proxy });
+  // 可选 nodes 端点（portkey-config-v1）：节点面板直选数据源，携带同一访问令牌
+  const nodeApi = normalizeNodeApi(data.nodes || {});
+  await chrome.storage.local.set({ servers, proxy, nodeApi });
+  return applyProxy({ ...state, servers, proxy, nodeApi });
+}
+
+// ---------- 配置源节点面板（nodes 端点；无则调用方回落管理接口） ----------
+
+async function sourceNodesFetch(path, body) {
+  const state = await getState();
+  const base = state.nodeApi.url;
+  if (!base) throw new Error("配置源未提供节点端点");
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const opts = {
+      method: body === undefined ? "GET" : "POST",
+      headers: state.configLink.token
+        ? { Authorization: "Bearer " + state.configLink.token }
+        : {},
+      signal: ctl.signal,
+    };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(base + path, opts);
+    const text = await res.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (e) {
+      /* 非 JSON */
+    }
+    if (!res.ok) throw new Error((data && data.error) || "HTTP " + res.status);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getSourceNodes() {
+  return sourceNodesFetch("");
+}
+
+async function setSourceNode(boxId, node) {
+  return sourceNodesFetch("", { box_id: boxId, node: node || "" });
+}
+
+async function sourceNodesHealthcheck(boxId) {
+  const state = await getState();
+  if (!state.nodeApi.healthcheckUrl) return getSourceNodes();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 65000);
+  try {
+    const res = await fetch(state.nodeApi.healthcheckUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(state.configLink.token ? { Authorization: "Bearer " + state.configLink.token } : {}),
+      },
+      signal: ctl.signal,
+      body: JSON.stringify({ box_id: boxId }),
+    });
+    const text = await res.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (e) {
+      /* 非 JSON */
+    }
+    if (!res.ok) throw new Error((data && data.error) || "HTTP " + res.status);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---------- 消息路由 ----------
@@ -461,6 +548,9 @@ const ACTIONS = {
   setController: (msg) => setController(msg.controller),
   setConfigLink: (msg) => setConfigLink(msg.configLink),
   importConfigLink: () => importConfigLink(),
+  getSourceNodes: () => getSourceNodes(),
+  setSourceNode: (msg) => setSourceNode(msg.box_id, msg.node).then(() => getSourceNodes()),
+  sourceNodesHealthcheck: (msg) => sourceNodesHealthcheck(msg.box_id),
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

@@ -91,9 +91,56 @@ function renderNodes() {
   }
 }
 
+// ---------- 配置源节点模式（nodes 端点，portkey-config-v1 可选字段） ----------
+// 有 nodes 端点且当前线路带归属标注（box_id）→ 面板走配置源；否则回落管理接口（原行为）
+
+function activeBoxId() {
+  if (!state) return 0;
+  const i = state.servers.findIndex(
+    (s) => s.host === state.proxy.host && s.port === state.proxy.port && s.scheme === state.proxy.scheme
+  );
+  if (i >= 0 && state.servers[i].box_id) return state.servers[i].box_id;
+  const s = state.servers.find((x) => x.box_id);
+  return s ? s.box_id : 0;
+}
+
+function memberMode() {
+  return !!(state && state.nodeApi && state.nodeApi.url && activeBoxId());
+}
+
+// 把配置源的节点视图合成为 renderNodes 熟悉的上下文
+function syncMemberCtx(payload) {
+  const box =
+    (payload.boxes || []).find((b) => b.box_id === activeBoxId()) ||
+    (payload.boxes || [])[0];
+  if (!box) throw new Error("配置源未返回该线路的节点");
+  const g = {};
+  for (const n of box.nodes || []) g[n.name] = { history: [{ delay: n.delay }], alive: n.alive };
+  nodeCtx = {
+    g,
+    manual: { all: (box.nodes || []).map((n) => n.name), now: box.current || "" },
+    auto: { now: "按延迟最低" },
+    main: { now: box.current ? "手动选择" : "自动选择" },
+  };
+  return box;
+}
+
 async function refreshNodes() {
   const sel = $("nodeSelect");
   const info = $("nodeInfo");
+  if (memberMode()) {
+    try {
+      const res = await chrome.runtime.sendMessage({ type: "getSourceNodes" });
+      if (!res || res.error) throw new Error((res && res.error) || "节点端点不可用");
+      syncMemberCtx(res.state || {});
+      renderNodes();
+    } catch (e) {
+      sel.disabled = true;
+      sel.innerHTML = "";
+      info.textContent = "无法读取配置源节点：" + (e.message || e);
+    }
+    return;
+  }
   if (!mihomoBase()) {
     sel.disabled = true;
     info.textContent = "未配置节点管理接口（见设置页）";
@@ -138,6 +185,31 @@ async function testAllNodes() {
   liveDelays = {};
   exitNote = "";
   $("nodeInfo").textContent = "测速中…（全部节点真实发包，约 5-15 秒）";
+
+  // 配置源模式：由配置源转发健康检查，随后读取新鲜延迟
+  if (memberMode()) {
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: "sourceNodesHealthcheck",
+        box_id: activeBoxId(),
+      });
+      if (!res || res.error) throw new Error((res && res.error) || "测速失败");
+      syncMemberCtx(res.state || {});
+      for (const n of Object.keys(nodeCtx.g)) {
+        const hist = nodeCtx.g[n].history || [];
+        liveDelays[n] = hist.length ? hist[hist.length - 1].delay : 0;
+      }
+      btn.disabled = false;
+      renderNodes();
+      showToast("测速完成，已按快到慢排序");
+    } catch (e) {
+      btn.disabled = false;
+      renderNodes();
+      showToast("测速失败：" + (e.message || e));
+    }
+    return;
+  }
+
   try {
     const providers = await discoverProviders();
     for (const pname of providers) {
@@ -181,6 +253,16 @@ async function testAllNodes() {
 }
 
 async function switchNode(val) {
+  if (memberMode()) {
+    const node = val === "auto" ? "" : val.slice(5);
+    const res = await chrome.runtime.sendMessage({
+      type: "setSourceNode",
+      box_id: activeBoxId(),
+      node,
+    });
+    if (!res || res.error) throw new Error((res && res.error) || "切换失败");
+    return;
+  }
   if (val === "auto") {
     await mihomoPut("/proxies/" + encodeURIComponent("代理"), { name: "自动选择" });
   } else if (val.indexOf("node:") === 0) {

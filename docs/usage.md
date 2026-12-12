@@ -76,6 +76,23 @@
 
 说明：`scheme` 可选（默认 http，可为 https）；同名条目以先到者为准；若当前生效线路的名称/地址与导入结果匹配，刷新时会自动同步其凭据，无需手动切换。配置源返回非 200 时，错误信息（JSON `error` 字段）会在提示中显示。
 
+**可选：节点面板直选**（v1 增量字段）——配置源多给两个字段，弹出面板的「出口节点」即改由配置源提供（可按线路 `box_id` 归属、点选切换、测速刷新延迟），缺省则维持原有管理接口模式：
+
+```json
+{
+  "version": 1,
+  "profiles": [{ "name": "出口A", "server": "…", "port": 7890, "username": "u", "password": "p", "box_id": 1 }],
+  "nodes": {
+    "url": "https://config.example.com/api/nodes",
+    "healthcheck_url": "https://config.example.com/api/nodes/healthcheck"
+  }
+}
+```
+
+`nodes.url` 约定：`GET` 返回 `{auto_option, boxes:[{box_id, current, nodes:[{name, delay, alive}]}]}`；
+`POST {box_id, node}` 切换（`node:""` = 自动）；`healthcheck_url`（可选）`POST {box_id}` 触发测速并返回同结构新列表。
+访问令牌沿用配置链接的 `Authorization: Bearer <令牌>`。
+
 ---
 
 ## 二、节点盒维护
