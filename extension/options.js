@@ -24,7 +24,7 @@ function renderServers() {
     const tr = document.createElement("tr");
 
     const tdName = document.createElement("td");
-    tdName.textContent = s.name || "—";
+    tdName.textContent = (s.name || "—") + (s.source === "link" ? "（链接）" : "");
 
     const tdAddr = document.createElement("td");
     tdAddr.className = "addr";
@@ -94,6 +94,13 @@ function render() {
   if (!state) return;
   renderServers();
   renderRules();
+  renderConfigLink();
+}
+
+function renderConfigLink() {
+  const c = (state && state.configLink) || { url: "", token: "" };
+  if (document.activeElement !== $("clUrl")) $("clUrl").value = c.url || "";
+  if (document.activeElement !== $("clToken")) $("clToken").value = c.token || "";
 }
 
 async function send(msg) {
@@ -172,6 +179,24 @@ function init() {
   });
 
   $("cancelEdit").addEventListener("click", cancelEdit);
+
+  $("saveConfigLink").addEventListener("click", async () => {
+    const res = await send({
+      type: "setConfigLink",
+      configLink: { url: $("clUrl").value.trim(), token: $("clToken").value.trim() },
+    });
+    if (res) showToast("配置链接已保存");
+  });
+
+  $("importConfigLink").addEventListener("click", async () => {
+    // 未保存的修改先落地，再导入
+    await send({
+      type: "setConfigLink",
+      configLink: { url: $("clUrl").value.trim(), token: $("clToken").value.trim() },
+    });
+    const res = await send({ type: "importConfigLink" });
+    if (res) showToast(`已导入 ${(res.state.servers || []).filter((s) => s.source === "link").length} 条线路`);
+  });
 
   $("addRule").addEventListener("click", async () => {
     const d = $("ruleInput").value.trim();

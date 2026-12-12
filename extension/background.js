@@ -1,4 +1,4 @@
-﻿// Portkey — MV3 service worker
+// Portkey — MV3 service worker
 // 职责：PAC 代理生成与下发、状态持久化、图标状态同步
 
 // ========== 代理认证（必须最先注册：MV3 服务进程懒启动，晚一分注册就多一分启动竞速）==========
@@ -76,6 +76,7 @@ const DEFAULTS = {
     secret: "",
     testUrl: "https://www.google.com/generate_204",
   },
+  configLink: { url: "", token: "" },
 };
 
 const ICONS = {
@@ -108,10 +109,18 @@ async function getState() {
       : [],
     rules: Array.isArray(stored.rules) ? stored.rules.map(normalizeDomain).filter(Boolean) : [],
     controller: normalizeController(stored.controller),
+    configLink: normalizeConfigLink(stored.configLink),
     authHandlerStatus,
   };
   refreshAuthCache(state);
   return state;
+}
+
+function normalizeConfigLink(c) {
+  return {
+    url: String((c && c.url) || "").trim().replace(/\/+$/, ""),
+    token: String((c && c.token) || "").trim(),
+  };
 }
 
 function normalizeController(c) {
@@ -130,6 +139,8 @@ function normalizeProxy(p, name) {
     port: String((p && p.port) || "").trim(),
     username: String((p && p.username) || "").trim(),
     password: String((p && p.password) || ""),
+    // 来源标记："" = 手动添加，"link" = 配置链接导入（刷新时整批替换）
+    source: String((p && p.source) || ""),
   };
 }
 
@@ -360,6 +371,80 @@ async function setController(controller) {
   return getState();
 }
 
+// ---------- 配置链接（portkey-config-v1 远程配置导入） ----------
+
+function normalizeRemoteProfile(p) {
+  return normalizeProxy(
+    {
+      scheme: p && p.scheme === "https" ? "https" : "http",
+      host: String((p && (p.server || p.host)) || "").trim(),
+      port: String((p && p.port) || "").trim(),
+      username: String((p && p.username) || ""),
+      password: String((p && p.password) || ""),
+      source: "link",
+    },
+    String((p && p.name) || "").trim()
+  );
+}
+
+async function setConfigLink(configLink) {
+  const c = normalizeConfigLink(configLink);
+  if (c.url && !/^https?:\/\//i.test(c.url)) {
+    throw new Error("配置链接地址需以 http(s):// 开头");
+  }
+  await chrome.storage.local.set({ configLink: c });
+  return getState();
+}
+
+// 拉取配置链接并同步线路：导入条目（source=link）整批替换，手动条目保留
+async function importConfigLink() {
+  const state = await getState();
+  const link = state.configLink;
+  if (!link.url) throw new Error("请先填写配置链接地址");
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  let data;
+  try {
+    const res = await fetch(link.url, {
+      headers: link.token ? { Authorization: "Bearer " + link.token } : {},
+      signal: ctl.signal,
+    });
+    const text = await res.text();
+    let body = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch (e) {
+      /* 非 JSON 响应 */
+    }
+    if (!res.ok) throw new Error((body && body.error) || "HTTP " + res.status);
+    data = body;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!data || Number(data.version) !== 1 || !Array.isArray(data.profiles)) {
+    throw new Error("配置格式无效（需要 portkey-config-v1）");
+  }
+  const imported = [];
+  const seen = new Set();
+  for (const p of data.profiles) {
+    const s = normalizeRemoteProfile(p);
+    if (!s.name || !isValidProxy(s) || seen.has(s.name)) continue;
+    seen.add(s.name);
+    imported.push(s);
+  }
+  const manual = state.servers.filter((s) => s.source !== "link");
+  const servers = [...manual, ...imported];
+  // 当前生效线路若属于导入来源（或同名/同地址），同步刷新凭据
+  const active = state.proxy;
+  let proxy = active;
+  const match =
+    imported.find((s) => s.name && s.name === active.name) ||
+    imported.find((s) => s.host === active.host && s.port === active.port);
+  if (match) proxy = match;
+  await chrome.storage.local.set({ servers, proxy });
+  return applyProxy({ ...state, servers, proxy });
+}
+
 // ---------- 消息路由 ----------
 
 const ACTIONS = {
@@ -374,6 +459,8 @@ const ACTIONS = {
   removeServer: (msg) => removeServer(msg.index),
   activateServer: (msg) => activateServer(msg.index),
   setController: (msg) => setController(msg.controller),
+  setConfigLink: (msg) => setConfigLink(msg.configLink),
+  importConfigLink: () => importConfigLink(),
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -396,6 +483,13 @@ async function syncAll() {
     await applyProxy(state);
   } catch (e) {
     // 启动恢复失败不阻塞
+  }
+  // 配置链接自动刷新（失败静默，下次手动导入或启动重试）
+  try {
+    const { configLink } = await chrome.storage.local.get(DEFAULTS);
+    if (configLink && configLink.url) await importConfigLink();
+  } catch (e) {
+    // 自动刷新失败不阻塞
   }
 }
 
