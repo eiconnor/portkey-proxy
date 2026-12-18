@@ -84,6 +84,24 @@
     </section>
 
     <section class="card">
+      <h2>快捷接入</h2>
+      <p class="hint">你的组织提供了自托管配置服务？只要两项——<b>服务地址</b>（如 <code>http://192.168.1.10:8088</code>）和<b>访问令牌</b>——即可自动完成配置导入与线路同步，无需手填。</p>
+      <div class="form-grid">
+        <label>
+          <span>服务地址</span>
+          <input id="qaUrl" type="text" placeholder="http://192.168.1.10:8088">
+        </label>
+        <label>
+          <span>访问令牌（由服务管理员分发）</span>
+          <input id="qaToken" type="password" placeholder="访问令牌">
+        </label>
+      </div>
+      <div class="row">
+        <button id="quickJoin" class="btn">接入</button>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>节点管理接口（mihomo）</h2>
       <p class="hint">弹出面板的「出口节点」列表由此接口读取。默认指向常开机上 mihomo 的管理口，密钥为 config.yaml 中的 secret。测速地址建议用你实际访问目标的 generate_204 接口，例如 https://www.youtube.com/generate_204。</p>
       <div class="form-grid">

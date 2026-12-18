@@ -1,5 +1,8 @@
 const $ = (id) => document.getElementById(id);
 
+// portkey-config-v1 约定的快捷接入端点
+const QUICK_PATH = "/api/member/config.json";
+
 let state = null;
 let editingIndex = -1;
 
@@ -95,6 +98,12 @@ function render() {
   renderServers();
   renderRules();
   renderConfigLink();
+  // 快捷接入回填：配置链接指向约定端点时，拆出服务地址与令牌
+  const c = state.configLink || { url: "", token: "" };
+  if (c.url.endsWith(QUICK_PATH)) {
+    if (document.activeElement !== $("qaUrl")) $("qaUrl").value = c.url.slice(0, -QUICK_PATH.length);
+    if (document.activeElement !== $("qaToken")) $("qaToken").value = c.token || "";
+  }
 }
 
 function renderConfigLink() {
@@ -196,6 +205,29 @@ function init() {
     });
     const res = await send({ type: "importConfigLink" });
     if (res) showToast(`已导入 ${(res.state.servers || []).filter((s) => s.source === "link").length} 条线路`);
+  });
+
+  // 快捷接入：服务地址 + 访问令牌 两项 → 自动拼配置端点并立即导入（复用配置链接通道）
+  $("quickJoin").addEventListener("click", async () => {
+    const base = $("qaUrl").value.trim().replace(/\/+$/, "");
+    const token = $("qaToken").value.trim();
+    if (!/^https?:\/\//i.test(base)) {
+      showToast("服务地址需以 http(s):// 开头");
+      return;
+    }
+    if (!token) {
+      showToast("请填写访问令牌");
+      return;
+    }
+    let res = await send({
+      type: "setConfigLink",
+      configLink: { url: base + QUICK_PATH, token },
+    });
+    if (!res) return;
+    res = await send({ type: "importConfigLink" });
+    if (res) {
+      showToast(`接入成功：已导入 ${(res.state.servers || []).filter((s) => s.source === "link").length} 条线路`);
+    }
   });
 
   $("addRule").addEventListener("click", async () => {
