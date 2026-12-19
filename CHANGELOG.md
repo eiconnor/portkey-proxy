@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 - 2026-12-20
 
 ### 修复
 - 出口节点延迟一直显示「超时」：非成员模式的 `refreshNodes()` 只读 mihomo `/proxies`，而 proxy-provider 节点**不在 `/proxies` 里**（只在 `/providers/proxies`），`delayOf` 取不到 history → 全为 0 → 恒「超时」；只有手点「测速」才正常、重开面板即丢。现改为并发读 `/proxies` 与 `/providers/proxies` 并合并 provider 节点（跳过非 HTTP 的 Compatible 伪 provider），不测速也显示真实延迟。
