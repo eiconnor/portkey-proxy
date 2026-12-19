@@ -37,7 +37,7 @@ function realNames(all) {
   return (all || []).filter((n) => !INFO_NAME_RE.test(n));
 }
 
-let nodeCtx = null;   // 最近一次 /proxies 上下文
+let nodeCtx = null;   // 最近一次节点上下文（/proxies 组 + provider 节点）
 let liveDelays = null; // 实时测速结果 {节点名: 延迟ms}
 let exitNote = "";    // 当前出口实测结果，附加在状态行
 
@@ -163,8 +163,22 @@ async function refreshNodes() {
     return;
   }
   try {
-    const data = await mihomoGet("/proxies");
-    const g = data.proxies || {};
+    // /proxies 不含 provider 节点（节点只在 /providers/proxies），合并两者才能显示真实延迟
+    const [data, prov] = await Promise.all([
+      mihomoGet("/proxies"),
+      mihomoGet("/providers/proxies"),
+    ]);
+    const g = { ...(data.proxies || {}) };
+    for (const p of Object.values((prov && prov.providers) || {})) {
+      if (p && p.vehicleType && p.vehicleType !== "HTTP") continue;
+      for (const n of (p && p.proxies) || []) {
+        if (!n || !n.name) continue;
+        g[n.name] = g[n.name] || {
+          history: Array.isArray(n.history) ? n.history : [],
+          alive: n.alive,
+        };
+      }
+    }
     nodeCtx = {
       g,
       manual: g["手动选择"] || {},
