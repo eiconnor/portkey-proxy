@@ -90,3 +90,41 @@ function fmtExpire(epoch) {
   if (isNaN(d)) return "—";
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} 到期`;
 }
+
+// ---------- 成员接入（配置链接）----------
+
+// 快捷接入的配置链接路径（与 options.js 的 QUICK_PATH 一致）
+const QUICK_PATH = "/api/member/config.json";
+
+// 由配置链接反推 Hub 基址（末尾带 QUICK_PATH 时截断；否则为空）
+function configLinkBase() {
+  const c = (_state && _state.configLink) || { url: "", token: "" };
+  if (c.url && c.url.endsWith(QUICK_PATH)) return c.url.slice(0, -QUICK_PATH.length);
+  return "";
+}
+
+// 成员用量（Hub /api/member/usage.json；字段与 /api/member/me 一致 + used_bytes/quota_pct）
+async function memberUsage() {
+  const base = configLinkBase();
+  if (!base) throw new Error("未配置成员接入（配置链接）");
+  const token = (_state && _state.configLink && _state.configLink.token) || "";
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const res = await fetch(base + "/api/member/usage.json", {
+      headers: token ? { Authorization: "Bearer " + token } : {},
+      signal: ctl.signal,
+    });
+    const text = await res.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (e) {
+      /* 非 JSON */
+    }
+    if (!res.ok) throw new Error((data && data.error) || "HTTP " + res.status);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}

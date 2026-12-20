@@ -314,3 +314,192 @@ footer {
 .hidden {
   display: none;
 }
+
+/* ---------- 标签页 ---------- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e5e6eb;
+}
+
+.tab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 14px;
+  font-size: 14px;
+  color: #646a73;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: #1f2329;
+}
+
+.tab.active {
+  color: #1565c0;
+  font-weight: 600;
+  border-bottom-color: #1565c0;
+}
+
+.tabpane .card {
+  margin-bottom: 16px;
+}
+
+/* ---------- 用量 ---------- */
+
+.stats {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stat {
+  flex: 1 1 140px;
+  background: #f7f8fa;
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.stat .label {
+  font-size: 12px;
+  color: #646a73;
+}
+
+.stat .val {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+
+.usage-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.usage-row:last-child {
+  border-bottom: none;
+}
+
+.usage-row .k {
+  color: #646a73;
+}
+
+.warn {
+  background: #fff4e5;
+  border: 1px solid #f7c97a;
+  color: #8a5a00;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.warn.danger {
+  background: #fdecea;
+  border-color: #f2b8b5;
+  color: #a12622;
+}
+
+.warn a {
+  color: inherit;
+  font-weight: 600;
+}
+
+/* ---------- 诊断 ---------- */
+
+header {
+  position: relative;
+}
+
+.diag {
+  margin-left: auto;
+  position: relative;
+}
+
+.diag .dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #d93025;
+  border: 1px solid #fff;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 35, 41, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  padding: 16px;
+}
+
+/* .overlay 设置 display:flex 且位于 .hidden 之后，需显式压回 none */
+.overlay.hidden {
+  display: none;
+}
+
+.overlay-box {
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px;
+  width: 100%;
+  max-width: 640px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.overlay-box .card-head {
+  margin-bottom: 14px;
+}
+
+.overlay-box .card-head > div {
+  display: flex;
+  gap: 8px;
+}
+
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diag-row {
+  border: 1px solid #eef0f3;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.diag-row .t {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.diag-row .m {
+  color: #646a73;
+  line-height: 1.6;
+}
+
+.diag-row.err {
+  border-color: #f2b8b5;
+  background: #fffafa;
+}
+
+.diag-row.warn {
+  border-color: #f7c97a;
+  background: #fffdf7;
+}
